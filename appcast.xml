@@ -7,6 +7,18 @@
     <language>en</language>
     <!-- Items are added by script/release.sh on the main branch. -->
     <item>
+      <title>1.1</title>
+      <pubDate>Sat, 26 Dec 2026 17:05:49 -0800</pubDate>
+      <link>https://deskrabbits.github.io/nameatic/</link>
+      <sparkle:version>3</sparkle:version>
+      <sparkle:shortVersionString>1.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+      <description sparkle:format="markdown"><![CDATA[Added a touch more whimsy
+]]></description>
+      <enclosure url="https://github.com/deskrabbits/nameatic/releases/download/v1.1/Nameatic-1.1.zip" length="2939828" type="application/octet-stream" sparkle:edSignature="HUigZg/yrqMSZDlxo2WGL4KgQzrMY+TsNeuYeVwTc4PbyqaXQ0gpA+kfCyaQCnB9L2nDKor2T0yC1EpkawS6Bg=="/>
+    </item>
+    <item>
       <title>1.0</title>
       <pubDate>Wed, 23 Sep 2026 21:13:28 -0700</pubDate>
       <link>https://deskrabbits.github.io/nameatic/</link>
