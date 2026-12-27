@@ -45,6 +45,16 @@ final class BatchStore {
 
     var renamedCount: Int { files.count(where: \.isRenamed) }
     var allDone: Bool { !files.isEmpty && renamedCount == files.count }
+
+    /// Once the batch is done, a virtual "all done" slot sits one past the
+    /// last file. It's a normal stop in the up/down navigation — selecting it
+    /// shows the celebration; arrowing back up returns to the real clips.
+    var completionIndex: Int { files.count }
+    var isOnCompletion: Bool { allDone && selectedIndex == completionIndex }
+
+    /// The highest index the selection can reach: the last file normally, or
+    /// the completion slot once everything is renamed.
+    private var maxSelectableIndex: Int { allDone ? completionIndex : files.count - 1 }
     var fileCountLabel: String { "\(files.count) \(files.count == 1 ? "file" : "files")" }
     var renamedSummary: String { "\(renamedCount) renamed · \(files.count - renamedCount) remaining" }
     var indexLabel: String { "\(selectedIndex + 1) of \(files.count)" }
@@ -120,7 +130,7 @@ final class BatchStore {
     }
 
     func select(_ index: Int) {
-        guard files.indices.contains(index) else { return }
+        guard index >= 0, index <= maxSelectableIndex else { return }
         selectedIndex = index
         focusRequest += 1
         queueAudioAnalysis(around: index)
@@ -178,7 +188,7 @@ final class BatchStore {
     }
 
     func moveSelection(by delta: Int) {
-        select(max(0, min(files.count - 1, selectedIndex + delta)))
+        select(max(0, min(maxSelectableIndex, selectedIndex + delta)))
     }
 
     /// ⌘⌫ — move the current file to the Trash and drop it from the batch.
@@ -236,6 +246,8 @@ final class BatchStore {
 
         file.draftName = name
         file.isRenamed = true
+        // Advancing past the last file lands on the completion slot, which the
+        // rename screen shows as the celebration.
         moveSelection(by: 1)
     }
 }

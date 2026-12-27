@@ -6,6 +6,9 @@ struct RenameScreen: View {
     @State private var playerController = PlayerController()
     @State private var keyMonitor: Any?
 
+    /// Scroll id for the "all done" row (it has no file to key off).
+    private let completionRowID = "batch-complete-row"
+
     var body: some View {
         VStack(spacing: 0) {
             WindowHeader(title: "Renaming — \(store.fileCountLabel)") {
@@ -31,7 +34,7 @@ struct RenameScreen: View {
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .onAppear {
-            playerController.show(url: store.currentFile?.url, volume: currentVolume)
+            refreshPlayer()
             installKeyMonitor()
         }
         .onDisappear {
@@ -39,10 +42,10 @@ struct RenameScreen: View {
             removeKeyMonitor()
         }
         .onChange(of: store.selectedIndex) {
-            playerController.show(url: store.currentFile?.url, volume: currentVolume)
+            refreshPlayer()
         }
         .onChange(of: store.currentFile?.url) {
-            playerController.show(url: store.currentFile?.url, volume: currentVolume)
+            refreshPlayer()
         }
         .onChange(of: store.currentFile?.playbackVolume) {
             // The current clip's analyzed level arrived after playback
@@ -57,6 +60,17 @@ struct RenameScreen: View {
         store.currentFile?.playbackVolume ?? BatchStore.referenceVolume
     }
 
+    /// Shows the selected clip, or tears playback down when the selection is
+    /// the completion slot (no current file), so the celebration screen
+    /// replaces the video rather than playing one behind it.
+    private func refreshPlayer() {
+        if let file = store.currentFile {
+            playerController.show(url: file.url, volume: currentVolume)
+        } else {
+            playerController.stop()
+        }
+    }
+
     // MARK: - Sidebar
 
     private var sidebar: some View {
@@ -69,13 +83,27 @@ struct RenameScreen: View {
                         }
                         .id(file.id)
                     }
+                    if store.allDone {
+                        BatchCompleteRow(
+                            count: store.renamedCount,
+                            selected: store.isOnCompletion
+                        ) {
+                            store.select(store.completionIndex)
+                        }
+                        .id(completionRowID)
+                        .padding(.top, 2)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
                 }
                 .padding(10)
+                .animation(.spring(duration: 0.45), value: store.allDone)
             }
             .onChange(of: store.selectedIndex) {
-                if let file = store.currentFile {
-                    withAnimation(.easeOut(duration: 0.15)) {
+                withAnimation(.easeOut(duration: 0.15)) {
+                    if let file = store.currentFile {
                         proxy.scrollTo(file.id, anchor: nil)
+                    } else if store.isOnCompletion {
+                        proxy.scrollTo(completionRowID, anchor: nil)
                     }
                 }
             }
@@ -87,10 +115,16 @@ struct RenameScreen: View {
     // MARK: - Right column
 
     private var rightColumn: some View {
-        VStack(spacing: 0) {
-            videoPane
-            Divider()
-            bottomPane
+        Group {
+            if store.isOnCompletion {
+                CelebrationView(count: store.renamedCount) { store.finishBatch() }
+            } else {
+                VStack(spacing: 0) {
+                    videoPane
+                    Divider()
+                    bottomPane
+                }
+            }
         }
         .frame(maxWidth: .infinity)
     }
@@ -273,6 +307,109 @@ private struct SidebarRow: View {
                 .strokeBorder(Color.primary.opacity(0.32), lineWidth: 1.5)
                 .frame(width: 16, height: 16)
         }
+    }
+}
+
+/// Fills the main pane once every file in the batch is renamed: the video is
+/// gone and the whole area becomes a little celebration.
+private struct CelebrationView: View {
+    var count: Int
+    var onNewBatch: () -> Void
+
+    @State private var popped = false
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [
+                    Color(red: 0.16, green: 0.78, blue: 0.25).opacity(0.16),
+                    Color(nsColor: .windowBackgroundColor),
+                ],
+                startPoint: .top, endPoint: .bottom
+            )
+
+            VStack(spacing: 14) {
+                Text("🎉")
+                    .font(.system(size: 78))
+                    .scaleEffect(popped ? 1 : 0.3)
+                Text("All done!")
+                    .font(.system(size: 30, weight: .bold))
+                Text("You renamed \(count) \(count == 1 ? "video" : "videos").")
+                    .font(.system(size: 15))
+                    .foregroundStyle(.secondary)
+                Button("Start a New Batch", action: onNewBatch)
+                    .buttonStyle(PrimaryButtonStyle())
+                    .padding(.top, 10)
+            }
+            .opacity(popped ? 1 : 0)
+            .padding(40)
+
+            // Confetti rains over the top. It fires on appear, so landing on
+            // the completion slot — the first time or on a later visit — throws
+            // a fresh burst.
+            ConfettiView()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear {
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.62)) {
+                popped = true
+            }
+        }
+    }
+}
+
+/// The celebratory row that drops into the sidebar once every file in the
+/// batch has been renamed.
+private struct BatchCompleteRow: View {
+    var count: Int
+    var selected: Bool
+    var onSelect: () -> Void
+    @State private var hovering = false
+
+    private static let green = Color(red: 0.16, green: 0.78, blue: 0.25)
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Circle()
+                .fill(
+                    LinearGradient(
+                        colors: [Color(red: 0.22, green: 0.85, blue: 0.40),
+                                 Color(red: 0.13, green: 0.70, blue: 0.30)],
+                        startPoint: .top, endPoint: .bottom
+                    )
+                )
+                .frame(width: 16, height: 16)
+                .overlay {
+                    Text("🎉")
+                        .font(.system(size: 9))
+                }
+            VStack(alignment: .leading, spacing: 1) {
+                Text("All done!")
+                    .font(.system(size: 12.5, weight: .semibold))
+                Text("\(count) \(count == 1 ? "file" : "files") renamed")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 8)
+        .background(
+            LinearGradient(
+                colors: [Self.green.opacity(selected ? 0.30 : 0.18),
+                         Self.green.opacity(selected ? 0.16 : 0.08)],
+                startPoint: .top, endPoint: .bottom
+            ),
+            in: RoundedRectangle(cornerRadius: 8)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .strokeBorder(Self.green.opacity(selected ? 0.55 : 0.35), lineWidth: 1)
+        )
+        .brightness(hovering && !selected ? 0.03 : 0)
+        .contentShape(RoundedRectangle(cornerRadius: 8))
+        .onTapGesture(perform: onSelect)
+        .onHover { hovering = $0 }
     }
 }
 
